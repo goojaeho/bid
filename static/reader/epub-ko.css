@@ -14,11 +14,14 @@
 #ek #ek-drop{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;padding:28px 15px;color:#2268ce;background:#f6f9ff;border:1.5px dashed #abcbff;margin-top:18px}
 #ek #ek-drop:hover,#ek #ek-drop.over{background:#eaf3ff;border-color:var(--accent)}
 #ek-drop strong{font-size:17px;margin-top:5px;max-width:100%}
-#ek small,#ek-drop span,#ek label span,#ek-model{color:#637185;font-size:13px;font-weight:450;line-height:1.6;display:block}
+#ek small,#ek-drop span,#ek label span{color:#637185;font-size:13px;font-weight:450;line-height:1.6;display:block}
 #ek small{margin-top:10px}
 #ek label{display:flex;margin:22px 0 8px;align-items:center;gap:10px;font-weight:700}
-#ek textarea{font:inherit;resize:vertical;display:block;width:100%;padding:11px 14px;border:1px solid #d9dee5;border-radius:10px;background:white;color:var(--text)}
-#ek #ek-model{margin-top:4px}
+#ek textarea,#ek select{font:inherit;resize:vertical;display:block;width:100%;box-sizing:border-box;padding:11px 14px;border:1px solid #d9dee5;border-radius:10px;background:white;color:var(--text)}
+#ek select{resize:none;cursor:pointer;text-overflow:ellipsis}
+#ek select:disabled,#ek textarea:disabled{opacity:.65;cursor:default}
+#ek .ek-output{border-top:1px solid var(--line);padding-top:20px;margin-top:20px}
+#ek .ek-grid>div>.ek-panel{height:100%;box-sizing:border-box}
 #ek .ek-metrics{display:flex;border-radius:14px;background:#f6f8fa;margin:22px 0;padding:20px 0;color:var(--sub);font-size:13px}
 #ek .ek-metrics div{width:50%;padding:0 20px}
 #ek .ek-metrics div+div{border-left:1px solid var(--line)}

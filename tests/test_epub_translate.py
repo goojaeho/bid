@@ -22,9 +22,9 @@ class EpubTranslationTests(unittest.TestCase):
         self.upstream = mock.start()
         self.addCleanup(mock.stop)
 
-    def send(self, texts=None):
+    def send(self, texts=None, **settings):
         return self.client.post("/api/epub-translate", headers=self.headers,
-                                json={"texts":texts or ["こんにちは","日本語"], "glossary":"花 = 꽃"})
+                                json={"texts":texts or ["こんにちは","日本語"], "glossary":"花 = 꽃", **settings})
 
     def answer(self, rows):
         self.upstream.return_value = Mock(status_code=200)
@@ -57,6 +57,40 @@ class EpubTranslationTests(unittest.TestCase):
         response=self.send()
         self.assertEqual(response.status_code,429)
         self.assertNotIn("private",response.text)
+
+    def test_models_styles_and_continuity(self):
+        self.answer([{"id":0,"text":"안녕!"}])
+        for model, style, hint in [
+            ("claude-sonnet-5-5","novel","소설"),
+            ("claude-haiku-5-5","nonfiction","전문 용어"),
+            ("claude-opus-5-5","dialogue","말버릇"),
+            ("claude-sonnet-5-5","faithful","모호함"),
+        ]:
+            res = self.send(["こんにちは"], model=model, style=style,
+                            notes="친구에게는 반말", previous="어제 잘 잤어?")
+            self.assertEqual(res.status_code,200)
+            payload = self.upstream.call_args.kwargs["json"]
+            self.assertEqual(payload["model"],model)
+            self.assertIn(hint,payload["system"])
+            self.assertNotIn("친구에게는 반말",payload["system"])
+            data = json.loads(payload["messages"][0]["content"])
+            self.assertEqual(data["previous_ko"],"어제 잘 잤어?")
+            self.assertEqual(data["style_notes"],"친구에게는 반말")
+            self.assertEqual(len(data["excerpts"]),1)
+
+    def test_unknown_settings_never_call_claude(self):
+        for settings in ({"model":"unsupported"}, {"model":[]}, {"style":"unknown"}, {"style":{}},
+                         {"notes":"가"*501,"style":"novel"}, {"previous":"나"*501,"style":"novel"}):
+            self.assertEqual(self.send(**settings).status_code,400)
+        self.upstream.assert_not_called()
+
+    def test_server_default_and_previous_client(self):
+        self.answer([{"id":0,"text":"안녕!"}])
+        with patch.dict(os.environ, {"EPUB_CLAUDE_MODEL":"custom-default"}):
+            self.assertEqual(self.send(["こんにちは"]).status_code,200)
+            payload = self.upstream.call_args.kwargs["json"]
+            self.assertEqual(payload["model"],"custom-default")
+            self.assertNotIn("previous_ko",payload["messages"][0]["content"])
 
     def test_limits_and_unconfigured(self):
         self.assertEqual(self.send(["日"*4001]).status_code,400)

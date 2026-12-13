@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="/reader/epub-ko.css">
+<link rel="stylesheet" href="/reader/epub-ko.css?v=3">
 <section id="ek" data-ready="__READY__">
   <header class="ek-header">
     <div><h2>일본어 책을 한국어로</h2>
@@ -18,13 +18,45 @@
         <small>DRM 없는 텍스트 EPUB · 최대 80MB</small>
         <label for="ek-terms">인물명과 용어 <span>선택 사항</span></label>
         <textarea id="ek-terms" rows="3" maxlength="1200" placeholder="예) 春子 = 하루코&#10;青葉町 = 아오바 마을"></textarea>
-        <small>한 줄에 하나씩 적어 주세요. 용어를 바꾸면 별도의 번역으로 저장합니다.</small>
+        <small>한 줄에 하나씩 적어 주세요.</small>
+        <h3 class="ek-output">한국어 EPUB 설정</h3>
+        <label for="ek-layout">읽기 방향</label>
+        <select id="ek-layout">
+          <option value="horizontal">가로쓰기 · 왼쪽에서 오른쪽으로</option>
+          <option value="original">원본 방향 유지</option>
+        </select>
+        <label for="ek-images">표지와 삽화</label>
+        <select id="ek-images">
+          <option value="original">원본 유지</option>
+          <option value="compact">용량 절약 · 긴 변 1,600px 목표</option>
+          <option value="x4">X4 Pro용 · 긴 변 800px 목표</option>
+        </select>
+        <small>JPG와 PNG는 압축 후 더 작아질 때만 교체합니다. 이미지 속 글자는 번역하거나 회전하지 않습니다.</small>
+        <small>방향과 이미지 설정만 바꾸면 추가 요금 없이 다시 만들 수 있습니다.</small>
       </section>
     </div>
     <section class="ek-panel ek-action">
-      <h3>번역과 저장</h3>
-      <p id="ek-model">__MODEL__</p>
-      <div class="ek-metrics"><div>번역할 글자<strong id="ek-chars">—</strong></div><div>예상 요청 수<strong id="ek-count">—</strong></div></div>
+      <h3>번역 설정</h3>
+      <label for="ek-model">Claude 모델</label>
+      <select id="ek-model" data-default="__MODEL__">
+        <option value="claude-haiku-5-5">Haiku 5.5 · 비용 절약</option>
+        <option value="claude-sonnet-5-5">Sonnet 5.5 · 균형</option>
+        <option value="claude-opus-5-5">Opus 5.5 · 고급</option>
+      </select>
+      <label for="ek-style">번역 문체</label>
+      <select id="ek-style">
+        <option value="novel">자연스러운 소설체</option>
+        <option value="dialogue">라이트노벨 · 대화 중심</option>
+        <option value="faithful">원문에 충실하게</option>
+        <option value="nonfiction">비문학 · 실용서</option>
+        <option value="legacy">이전 버전의 번역 이어가기</option>
+      </select>
+      <div id="ek-notes-box">
+        <label for="ek-notes">말투와 표기 요청 <span>선택 사항</span></label>
+        <textarea id="ek-notes" rows="2" maxlength="500" placeholder="예) 유키는 언니에게 반말을 써요. 독백은 짧고 담담하게 옮겨 주세요."></textarea>
+      </div>
+      <small>모델, 문체, 요청, 용어가 같으면 저장된 번역을 이어갑니다. 바꾸면 별도로 번역합니다.</small>
+      <div class="ek-metrics"><div>전체 글자 수<strong id="ek-chars">—</strong></div><div>남은 요청 수<strong id="ek-count">—</strong></div></div>
       <progress id="ek-progress" max="1" value="0" aria-label="번역 진행률"></progress>
       <p id="ek-status" role="status">파일을 선택하면 번역 분량을 확인할 수 있습니다.</p>
       <p id="ek-warning" hidden>운영자 Claude API 키를 등록해야 번역을 시작할 수 있습니다.</p>
@@ -34,15 +66,16 @@
         <button type="button" id="ek-stop" hidden>이번 요청 후 일시정지</button>
         <a id="ek-save" hidden>한국어 EPUB 다운로드</a>
       </div>
-      <small>두 번역 버튼 모두 운영자 Claude API 요금이 발생합니다. 첫 부분을 번역했다면 그다음부터 이어집니다.</small>
-      <small>번역할 글과 용어집만 서버를 거쳐 Claude에 전송합니다. 완료한 번역은 이 브라우저에 임시 저장됩니다.</small>
+      <small>첫 부분도 API 요금이 발생하며 모델별 요금이 다릅니다. 이어서 번역할 때 같은 부분을 다시 요청하지 않습니다.</small>
+      <small>본문과 직전 번역 일부, 용어와 문체 요청을 서버를 거쳐 Claude로 보냅니다. 번역은 이 브라우저에 저장됩니다.</small>
       <button id="ek-clear" type="button" hidden>저장된 번역 지우기</button>
     </section>
   </div>
   <section class="ek-panel ek-sample" hidden id="ek-sample">
     <h3>첫 부분 미리보기</h3>
     <div class="ek-grid"><div><b>일본어</b><p id="ek-ja" lang="ja"></p></div><div><b>한국어</b><p id="ek-ko"></p></div></div>
+    <div id="ek-compare" hidden><b id="ek-previous-label"></b><p id="ek-previous"></p></div>
   </section>
 </section>
 <script src="/reader/jszip-3.10.1.min.js" defer></script>
-<script src="/reader/epub-ko.js" defer></script>
+<script src="/reader/epub-ko.js?v=3" defer></script>
