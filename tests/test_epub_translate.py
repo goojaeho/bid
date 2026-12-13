@@ -68,6 +68,57 @@ class EpubTranslationTests(unittest.TestCase):
         data = json.loads(payload["messages"][0]["content"])
         self.assertEqual([x["text"] for x in data["excerpts"]],texts)
 
+    def test_repair_preserves_only_unambiguous_results(self):
+        for cause, rows in [
+            ("missing", []),
+            ("blank", [{"id":1,"text":" \n"}]),
+            ("duplicate_id", [{"id":1,"text":"A"},{"id":1,"text":"B"}]),
+            ("invalid_id", [{"id":20,"text":"A"}]),
+            ("invalid_xml", [{"id":1,"text":"\x01"}]),
+        ]:
+            self.answer([{"id":0,"text":"번역문비밀"}]+rows)
+            with self.assertLogs("app.epub_translate",level="WARNING") as logs:
+                response = self.send(["원문비밀","Morning"],style="novel",batch=3,notes="요청비밀")
+            self.assertEqual(response.status_code,502)
+            data = response.json()
+            self.assertEqual(data["cause"],cause)
+            self.assertEqual(data["partial"],["번역문비밀",None])
+            self.assertFalse(data["split"])
+            self.assertIn(data["reference"],data["error"])
+            self.assertIn(data["reference"],logs.output[0])
+            self.assertIn('"batch":3',logs.output[0])
+            for value in ("비밀","dummy-never-send","Morning","花"):
+                self.assertNotIn(value,logs.output[0])
+
+    def test_different_stop_causes(self):
+        for stop, cause, retry in [
+            ("refusal","refusal",False), ("max_tokens","max_tokens",True),
+            ("model_context_window_exceeded","model_context_window_exceeded",True),
+            ("private","unknown_stop",False), ("end_turn","invalid_format",True)
+        ]:
+            self.answer([])
+            self.upstream.return_value.json.return_value={
+                "stop_reason":stop, "usage":{"output_tokens":8192},
+                "content":[{"type":"text","text":"private"}]}
+            with self.assertLogs("app.epub_translate") as logs:
+                data=self.send().json()
+            self.assertEqual(data["cause"],cause)
+            self.assertNotIn("private",json.dumps(data)+logs.output[0])
+            self.assertEqual(data.get("split",False),retry)
+            self.assertIn('"output_tokens":8192',logs.output[0])
+            if retry:
+                self.assertEqual(data["partial"],[None,None])
+
+    def test_timeout_requires_explicit_retry(self):
+        import requests
+        self.upstream.side_effect=requests.Timeout("private")
+        with self.assertLogs("app.epub_translate") as logs:
+            data=self.send().json()
+        self.assertEqual(data["cause"],"timeout")
+        self.assertTrue(data["split"])
+        self.assertNotIn("private",logs.output[0])
+        self.assertEqual(self.upstream.call_count,1)
+
     def test_models_styles_and_continuity(self):
         self.answer([{"id":0,"text":"안녕!"}])
         for model, style, hint in [

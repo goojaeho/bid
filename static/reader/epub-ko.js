@@ -429,6 +429,7 @@
         await api("remove",{job:item.job});
         if(book?.key===item.job) {release();book=null;status("서재에서 삭제했습니다.");}
         await cache(item.job,"delete").catch(()=>{});
+        await cache("repair:"+item.job,"delete").catch(()=>{});
         await refreshLibrary();
       } else if(action==="open") {
         await restore(item);shelfState("저장된 설정과 진행 기록을 불러왔습니다.");
@@ -509,17 +510,26 @@
     for(const id of ["terms","notes","model","style"]) el(id).disabled=busy || (!!done && !saved);
     el("layout").disabled=el("images").disabled=busy;
     el("notes-box").hidden=el("style").value==="legacy";
-    el("preview").hidden=!!done || busy;
+    const plan=pending(book);
+    el("repair").hidden=!plan || busy;
+    if(plan) {
+      const missing=plan.parts.filter(p=>!p.ko).length;
+      el("repair").textContent="이번 묶음에서 "+(plan.parts.length-missing)+"개를 "+(plan.temporary?"현재 탭":"이 브라우저")+
+        "에 보관했습니다. 남은 "+missing+"개만 최대 "+Math.ceil(missing/plan.limit)+"회에 나눠 요청합니다. API 요금이 발생합니다.";
+    }
+    el("preview").hidden=(!!done && !plan) || busy;
+    el("preview").textContent=plan?"문제 부분만 다시 번역":"첫 부분만 번역";
     el("start").hidden=!!url || busy;
     el("preview").disabled=el("start").disabled=!book || (!ready && done<count);
-    el("start").textContent=done && done===count?"번역본 다시 만들기 · 무료":done?"이어서 전체 번역":"전체 번역";
+    el("start").textContent=done && done===count?"번역본 다시 만들기 · 무료":done || plan?"이어서 전체 번역":"전체 번역";
     el("stop").hidden=!busy || !book || done===count;
     el("stop").disabled=stopping;
-    el("clear").hidden=busy || !done;
+    el("clear").hidden=busy || (!done && !plan);
     el("save").hidden=!url;
     el("progress").max=count||1; el("progress").value=done;
     el("chars").textContent=book?book.units.reduce((s,t)=>s+t.length,0).toLocaleString():"—";
-    el("count").textContent=count?(count-done).toLocaleString()+"회":"—";
+    const extra=plan?Math.ceil(plan.parts.filter(p=>!p.ko).length/plan.limit)-1:0;
+    el("count").textContent=count?(count-done+extra).toLocaleString()+"회":"—";
     el("sample").hidden=!book;
     el("ja").textContent=book?.batches[0].slice(0,8).join("\n").slice(0,440)||"";
     el("ko").textContent=book?.done[0]?.slice(0,8).join("\n").slice(0,440)||"첫 부분을 번역하면 여기에 표시됩니다.";
@@ -541,7 +551,7 @@
   async function loadProgress() {
     const b=book;
     const request=++revision;
-    release();b.done=[];saved=false;
+    release();b.done=[];b.repair=null;saved=false;
     const style=el("style").value, model=modelSelect.value, glossary=el("terms").value.trim();
     const notes=style==="legacy"?"":el("notes").value.trim();
     b.settings={model,style,glossary,notes};
@@ -551,12 +561,13 @@
       ["ko3",b.hash,glossary,model,style,notes];
     const key=await hash(encoder.encode(JSON.stringify(identity)));
     try {
-      const prev=await cache(key,"get");
+      const [prev,repair]=await Promise.all([cache(key,"get"),cache("repair:"+key,"get")]);
       if(b!==book || request!==revision) return;
       b.key=key;
       if (validRows(b,prev)) {
         b.done=prev;saved=true;
       }
+      if(validPlan(b,repair))b.repair=repair;
     } catch {
       if(b!==book || request!==revision) return;
       b.key=key;
@@ -578,6 +589,79 @@
     url=URL.createObjectURL(blob);el("save").href=url;
     el("save").download=book.name.replace(/\.epub$/i,"_한국어.epub");
   }
+  // A partial batch is local to this browser. Only complete, ordered batches reach the library.
+  function pending(b) {
+    return b?.repair?.index===b?.done.length && b?.repair ? b.repair : null;
+  }
+  function validPlan(b,p) {
+    const texts=b.batches[b.done.length];
+    if(!p || p.index!==b.done.length || !texts || !Array.isArray(p.parts) ||
+       !Number.isInteger(p.limit) || p.limit<1 || p.limit>48) return false;
+    let id=0, offset=0;
+    for(const part of p.parts) {
+      if(!part || part.id!==id || !texts[id] || part.from!==offset || !Number.isInteger(part.to) ||
+         part.to<=offset || part.to>texts[id].length ||
+         !(part.ko===null || (typeof part.ko==="string" && part.ko.trim()))) return false;
+      offset=part.to;
+      if(offset===texts[id].length) {id++;offset=0;}
+    }
+    return id===texts.length;
+  }
+  function shorten(plan,requested,texts) {
+    if(requested.length>1) {
+      plan.limit=Math.ceil(requested.length/2);
+      return;
+    }
+    const part=requested[0], source=texts[part.id].slice(part.from,part.to);
+    if(source.length<100) return;
+    const middle=Math.floor(source.length/2);
+    let cut=middle;
+    for(let distance=0;distance<=middle/2;distance++) {
+      const at=[middle-distance,middle+distance].find(i=>/[。！？.!?\s]/u.test(source[i-1]));
+      if(at) {cut=at;break;}
+    }
+    if(/[\ud800-\udbff]/.test(source[cut-1])) --cut;
+    if(!source.slice(0,cut).trim() || !source.slice(cut).trim()) return;
+    cut+=part.from;
+    plan.limit=1;
+    plan.parts.splice(plan.parts.indexOf(part),1,{...part,to:cut},{...part,from:cut});
+  }
+  async function translateBatch(b) {
+    const index=b.done.length, original=b.batches[index];
+    const plan=pending(b) || {index,limit:48,parts:original.map((s,id)=>({id,from:0,to:s.length,ko:null}))};
+    while(plan.parts.some(p=>!p.ko)) {
+      if(stopping) return null;
+      const requested=plan.parts.filter(p=>!p.ko).slice(0,plan.limit);
+      const texts=requested.map(p=>original[p.id].slice(p.from,p.to));
+      const context=plan.parts.slice(0,plan.parts.indexOf(requested[0])).filter(p=>p.ko).map(p=>p.ko);
+      const previous=b.settings.style==="legacy"?"":Array.from([...(b.done[index-1]||[]),...context].join("\n")).slice(-400).join("");
+      status((index+1)+" / "+b.batches.length+"번째 묶음 · "+texts.length+"개 번역 중입니다. 탭을 열어 두세요.");
+      let response,data;
+      try {
+        response=await fetch("/api/epub-translate",{
+          method:"POST",headers:{"Content-Type":"application/json","X-EPUB":"1"},
+          body:JSON.stringify({texts,...b.settings,previous,batch:index+1}),signal:AbortSignal.timeout(105000)
+        });
+        data=await response.json().catch(()=>({}));
+      } catch(e) {
+        invalid(e.name==="TimeoutError"?"브라우저가 105초 동안 응답을 받지 못했습니다.":"네트워크가 끊겼습니다. 연결을 확인해 주세요.");
+      }
+      const rows=response.ok?data?.translations:data?.partial;
+      const valid=Array.isArray(rows) && rows.length===texts.length &&
+        rows.every(t=>(!response.ok && t===null) || (typeof t==="string" && t.trim()));
+      if(!valid) invalid(data?.error || "번역 응답을 읽지 못했습니다. HTTP "+response.status);
+      requested.forEach((part,i)=>{part.ko=rows[i];});
+      if(!response.ok && data.split) shorten(plan,requested,original);
+      if(plan.parts.some(p=>!p.ko)) {
+        b.repair=plan;
+        try {await cache("repair:"+b.key,"put",plan);} catch {plan.temporary=true;}
+      }
+      if(!response.ok) invalid(data.error);
+    }
+    const complete=original.map(()=>"");
+    for(const part of plan.parts) complete[part.id]+=part.ko;
+    return complete;
+  }
   async function run(sample) {
     if(!book||busy)return;
     clearTimeout(refreshTimer);
@@ -588,21 +672,15 @@
         status("비공개 서재에서 이전 번역을 확인하고 원본을 저장합니다.");
         await syncBook(book);
       }
-      while(book.done.length<book.batches.length && !stopping && (!sample || !book.done.length)) {
-        const i=book.done.length, texts=book.batches[i];
-        const previous=i && book.settings.style!=="legacy" ?
-          Array.from(book.done[i-1].join("\n")).slice(-400).join(""):"";
-        status((i+1)+" / "+book.batches.length+"번째 요청을 번역 중입니다. 이 탭을 열어 두세요.");
-        const response=await fetch("/api/epub-translate",{
-          method:"POST",headers:{"Content-Type":"application/json","X-EPUB":"1"},
-          body:JSON.stringify({texts,...book.settings,previous}),signal:AbortSignal.timeout(105000)
-        });
-        const data=await response.json().catch(()=>({}));
-        if(!response.ok)invalid(data.error||"서버 응답을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.");
-        if(!Array.isArray(data.translations)||data.translations.length!==texts.length||
-           !data.translations.every(t=>typeof t==="string"&&t.trim()))invalid("번역 일부가 누락되었습니다.");
-        book.done.push(data.translations);
+      while(book.done.length<book.batches.length && !stopping && (!sample || !book.done.length || pending(book))) {
+        const translations=await translateBatch(book);
+        if(!translations)break;
+        book.done.push(translations);
         try {await cache(book.key,"put",book.done);saved=true;} catch {saved=false;}
+        if(book.repair) {
+          book.repair=null;
+          if(saved)await cache("repair:"+book.key,"delete").catch(()=>{});
+        }
         if(automatic()) {
           await pushSteps(book,book.record);
           saved=true;
@@ -617,7 +695,11 @@
         if(automatic()) book.record=await upload(book.record,preset(),blob);
         status("원본 "+formatSize(book.size)+" → 번역본 "+formatSize(blob.size)+" · "+report+(automatic()?" · 서재 저장 완료":""));
       } else status(book.done.length+" / "+book.batches.length+"회 완료. "+(saved?"같은 책과 번역 설정으로 이어갈 수 있습니다.":"이 탭에서만 이어갈 수 있습니다."));
-    } catch(e) {status(e.message+" 완료한 요청 "+book.done.length+"회"+(saved?"를 보관 중입니다.":"는 이 탭에 남아 있습니다.")+(automatic()?" 서재 저장은 ‘지금 서재에 저장’으로 재시도할 수 있습니다.":""),true);}
+    } catch(e) {
+      const kept=book.done.length?" 완료한 "+book.done.length+"개 묶음"+(saved?"은 보관 중입니다.":"은 이 탭에만 있습니다."):"";
+      const retry=automatic() && (book.output || book.record?.done<book.done.length)?" ‘지금 서재에 저장’으로 다시 저장할 수 있습니다.":"";
+      status(e.message+kept+retry,true);
+    }
     finally {busy=false;stopping=false;render();if(automatic())refreshLibrary();}
   }
   el("drop").onclick=()=>el("file").click();
@@ -635,6 +717,7 @@
       book.comparison={key:book.key,label:"직전 번역 · "+book.label,text:el("ko").textContent};
     release();
     book.done=[];
+    book.repair=null;
     book.key=null;
     render();
     status("같은 설정으로 저장한 번역을 확인하고 있습니다.");
@@ -664,7 +747,7 @@
   el("clear").onclick=async()=>{
     if(busy||!book||!confirm("이 기기에 저장된 진행 기록을 지울까요? 비공개 서재에 저장된 파일과 기록은 유지됩니다."))return;
     busy=true;render();
-    try {await cache(book.key,"delete");release();book.done=[];book.comparison=null;saved=false;status("저장된 번역을 지웠습니다.");}
+    try {await cache(book.key,"delete");await cache("repair:"+book.key,"delete");release();book.done=[];book.repair=null;book.comparison=null;saved=false;status("이 브라우저의 진행 기록을 지웠습니다.");}
     catch {status("브라우저 저장소에서 지우지 못했습니다.",true);}
     finally {busy=false;render();}
   };
