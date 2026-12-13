@@ -58,6 +58,16 @@ class EpubTranslationTests(unittest.TestCase):
         self.assertEqual(response.status_code,429)
         self.assertNotIn("private",response.text)
 
+    def test_auto_detect_mixed_languages(self):
+        self.answer([{"id":i,"text":"안녕"} for i in range(4)])
+        texts = ["Hello","Bonjour","こんにちは","你好"]
+        self.assertEqual(self.send(texts,style="novel").status_code,200)
+        payload = self.upstream.call_args.kwargs["json"]
+        self.assertIn("Detect the source language",payload["system"])
+        self.assertIn("Preserve existing Korean",payload["system"])
+        data = json.loads(payload["messages"][0]["content"])
+        self.assertEqual([x["text"] for x in data["excerpts"]],texts)
+
     def test_models_styles_and_continuity(self):
         self.answer([{"id":0,"text":"안녕!"}])
         for model, style, hint in [

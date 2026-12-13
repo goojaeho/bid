@@ -6,7 +6,11 @@ import re
 import requests
 from fastapi.responses import JSONResponse
 
-SYSTEM = """You are a Japanese to Korean literary translator. Translate each indexed excerpt
+SYSTEM = """You are a multilingual Korean translator. Detect the source language of each excerpt
+from the actual text and adjacent context, even when the book has mixed languages,
+missing or incorrect language metadata. Translate Japanese, English, Chinese and any
+other foreign language into Korean. Preserve existing Korean, URLs and identifiers.
+Never output language labels, commentary or explanations. Translate each indexed excerpt
 into natural, fluent Korean, faithful to the dialogue, tone, names and punctuation.
 Excerpts in the same batch can be adjacent fragments of one sentence split by inline
 markup. Use their context but keep each part at its own index. Do not omit, summarize
@@ -21,7 +25,8 @@ STYLES = {
     "nonfiction": "정보 전달을 우선한다. 본문은 명료한 한다체로 옮긴다. 전문 용어와 수치, 단위, 논리 관계를 정확하게 유지한다.",
 }
 KOREAN = """
-일본어 어순과 수식어를 그대로 옮기지 말고 한국어로 자연스럽게 다듬는다.
+원문의 어순과 수식어를 그대로 옮기지 말고 한국어로 자연스럽게 다듬는다.
+영어의 관사와 대명사, 일본어의 조사와 종결 표현을 기계적으로 직역하지 않는다. 관용구는 문맥에 맞는 우리말로 옮긴다.
 맥락으로 분명한 주어와 소유격은 생략하고 그, 그녀, 당신을 기계적으로 반복하지 않는다.
 불필요한 '~에 있어서', '~에 의해', '~인 것이다'와 겹피동을 피한다.
 화자의 시점, 시제, 인물 간 거리와 존댓말·반말의 변화는 보존한다. 설명을 덧붙이거나 내용을 줄이지 않는다.

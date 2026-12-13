@@ -40,4 +40,22 @@
 #ek .ek-sample{margin-top:20px}
 #ek .ek-sample b{color:#2268ce;font-size:13px;display:block;margin:16px 0 6px}
 #ek .ek-sample p{white-space:pre-line;line-height:1.85}
+#ek #ek-shelf{margin:0 0 20px;padding:18px 24px}
+#ek summary{cursor:pointer;font-size:18px;font-weight:750}
+#ek summary span{font-size:12px;background:#e7f7ef;color:#126447;padding:4px 9px;border-radius:20px;margin-left:8px}
+#ek .ek-tools,#ek .ek-entry,#ek .ek-links{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#ek .ek-tools{font-size:13px;color:var(--sub);margin-top:12px}
+#ek .ek-entry{padding:14px 0;border-top:1px solid var(--line);margin-top:8px}
+#ek .ek-entry>div:first-child{flex:1 1 250px;min-width:0}
+#ek .ek-entry small{margin:3px 0 0}
+#ek #ek-books{max-height:340px;overflow:auto}
+#ek #ek-shelf button,#ek #ek-archive,#ek .ek-links select{font:inherit;font-size:13px;font-weight:650;background:#edf4ff;color:#1856aa;border-radius:9px;padding:8px 11px}
+#ek #ek-shelf .ek-remove{background:white;color:#9e3140}
+#ek .ek-links select{max-width:170px;width:auto;background:white}
+#ek #ek-archive{margin-top:10px;display:block}
+#ek #ek-sync{margin-top:16px;border-top:1px solid var(--line)}
+#ek #ek-sync input{width:16px;height:16px;accent-color:var(--accent)}
+#ek .ek-recover{margin:10px 0;color:var(--sub)}
+#ek .ek-recover summary,#ek .ek-recover label{font-size:13px;font-weight:600}
+#ek .ek-recover label{margin-top:8px}
 @media(max-width:940px){#ek .ek-grid{grid-template-columns:1fr}#ek .ek-panel{padding:20px}#ek .ek-header{margin-bottom:16px}#ek .ek-buttons>*{padding:12px 8px}}

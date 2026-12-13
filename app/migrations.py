@@ -270,6 +270,21 @@ MIGRATIONS: list[tuple[int, str]] = [
         create index if not exists trend_videos_region_idx
           on trend_videos (email, region, collected_at desc);
     """),
+    (17, """
+        create schema if not exists epub_private;
+        revoke all on schema epub_private from public;
+        create table if not exists epub_private.library (
+          email text not null, job text not null, info text not null,
+          files text not null default '{}', done integer not null default 0,
+          updated_at bigint not null, primary key (email, job)
+        );
+        create table if not exists epub_private.steps (
+          email text not null, job text not null, idx integer not null, body text not null,
+          primary key (email, job, idx),
+          foreign key (email, job) references epub_private.library(email, job) on delete cascade
+        );
+        revoke all on all tables in schema epub_private from public;
+    """),
 ]
 
 _ran = False

@@ -2390,6 +2390,7 @@ def epub_translate_page(request: Request):
     if not user or not auth.enabled():
         return gate(request) or HTMLResponse("소유자 계정이 필요합니다.", status_code=403)
     content = (READER_DIR / "epub-ko.html").read_text(encoding="utf-8")
+    content = content.replace("__LIBRARY__", "yes")
     content = content.replace("__MODEL__", html.escape(epub_translate.model()))
     content = content.replace("__READY__", "yes" if os.getenv("ANTHROPIC_API_KEY", "").strip() else "no")
     return HTMLResponse(layout("EPUB 번역", "EPUB 번역", "/epub-translate",
@@ -2405,6 +2406,16 @@ def epub_translate_batch(request: Request, body: dict = Body(...)):
     if request.headers.get("origin") != auth.base_url() or request.headers.get("x-epub") != "1":
         return epub_translate.reply(403, error="사이트의 기본 주소에서 다시 열어 주세요.")
     return epub_translate.translate(body)
+
+
+@app.post("/api/epub-library/{action}")
+def epub_library_action(request: Request, action: str, body: dict = Body(...)):
+    from app import epub_library, epub_translate
+    user = _owner_user(request)
+    if (not user or not auth.enabled() or request.headers.get("origin") != auth.base_url()
+            or request.headers.get("x-epub") != "1"):
+        return epub_translate.reply(403, error="소유자 계정으로 다시 로그인해 주세요.")
+    return epub_library.handle(user.lower(), action, body)
 
 
 @app.get("/jarvis", response_class=HTMLResponse)

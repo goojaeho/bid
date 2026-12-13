@@ -1,10 +1,19 @@
-<link rel="stylesheet" href="/reader/epub-ko.css?v=3">
-<section id="ek" data-ready="__READY__">
+<link rel="stylesheet" href="/reader/epub-ko.css?v=4">
+<section id="ek" data-ready="__READY__" data-library="__LIBRARY__">
   <header class="ek-header">
-    <div><h2>일본어 책을 한국어로</h2>
-    <p>표지와 목차, 삽화를 유지한 EPUB으로 저장합니다.</p></div>
-    <span class="ek-language">日本語　→　한국어</span>
+    <div><h2>외국어 책을 한국어로</h2>
+    <p>영어, 일본어, 중국어 등 원문의 언어를 문맥에 따라 자동으로 판별합니다.</p></div>
+    <span class="ek-language" id="ek-language">자동 감지 → 한국어</span>
   </header>
+  <details class="ek-panel" id="ek-shelf" hidden open>
+    <summary>내 번역 서재 <span>소유자 전용</span></summary>
+    <div class="ek-tools">
+      <span id="ek-shelf-state" role="status">저장한 책을 확인하고 있습니다.</span>
+      <button type="button" id="ek-refresh">새로고침</button>
+    </div>
+    <div id="ek-books"></div>
+    <button type="button" id="ek-more" hidden>더 보기</button>
+  </details>
   <div class="ek-grid">
     <div>
       <section class="ek-panel">
@@ -16,6 +25,11 @@
         </button>
         <input id="ek-file" type="file" accept=".epub,application/epub+zip" hidden>
         <small>DRM 없는 텍스트 EPUB · 최대 80MB</small>
+        <details class="ek-recover">
+          <summary>예전 일본어 번역 불러오기</summary>
+          <small>같은 원본과 모델, 문체, 용어, 말투 요청을 선택하세요. 영문 제목 등으로 진행 기록이 달라졌다면 이전 방식으로 찾아보세요.</small>
+          <label><input type="checkbox" id="ek-jp">이전 방식으로 일본어·한자만 처리</label>
+        </details>
         <label for="ek-terms">인물명과 용어 <span>선택 사항</span></label>
         <textarea id="ek-terms" rows="3" maxlength="1200" placeholder="예) 春子 = 하루코&#10;青葉町 = 아오바 마을"></textarea>
         <small>한 줄에 하나씩 적어 주세요.</small>
@@ -67,15 +81,20 @@
         <a id="ek-save" hidden>한국어 EPUB 다운로드</a>
       </div>
       <small>첫 부분도 API 요금이 발생하며 모델별 요금이 다릅니다. 이어서 번역할 때 같은 부분을 다시 요청하지 않습니다.</small>
-      <small>본문과 직전 번역 일부, 용어와 문체 요청을 서버를 거쳐 Claude로 보냅니다. 번역은 이 브라우저에 저장됩니다.</small>
-      <button id="ek-clear" type="button" hidden>저장된 번역 지우기</button>
+      <small>본문과 직전 번역 일부, 용어와 문체 요청을 서버를 거쳐 Claude로 보냅니다. 진행 기록은 이 브라우저에도 저장됩니다.</small>
+      <div id="ek-sync" hidden>
+        <label><input type="checkbox" id="ek-auto" checked>비공개 서재에 자동 저장</label>
+        <small>번역 시작 시 원본을 보관합니다. 번역 설정, 진행 기록, 완성한 EPUB을 같은 계정으로 다른 기기에서도 열 수 있습니다.</small>
+        <button id="ek-archive" type="button" disabled>지금 서재에 저장</button>
+      </div>
+      <button id="ek-clear" type="button" hidden>이 브라우저의 진행 기록 지우기</button>
     </section>
   </div>
   <section class="ek-panel ek-sample" hidden id="ek-sample">
     <h3>첫 부분 미리보기</h3>
-    <div class="ek-grid"><div><b>일본어</b><p id="ek-ja" lang="ja"></p></div><div><b>한국어</b><p id="ek-ko"></p></div></div>
+    <div class="ek-grid"><div><b>원문</b><p id="ek-ja" dir="auto"></p></div><div><b>한국어</b><p id="ek-ko"></p></div></div>
     <div id="ek-compare" hidden><b id="ek-previous-label"></b><p id="ek-previous"></p></div>
   </section>
 </section>
 <script src="/reader/jszip-3.10.1.min.js" defer></script>
-<script src="/reader/epub-ko.js?v=3" defer></script>
+<script src="/reader/epub-ko.js?v=4" defer></script>
