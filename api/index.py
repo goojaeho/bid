@@ -2332,6 +2332,9 @@ PDF_PAGE = """<div class="pdf-studio">
 
 READER_DIR = Path(__file__).resolve().parent.parent / "static" / "reader"
 READER_ASSETS = {
+    "epub-ko.js": "application/javascript",
+    "epub-ko.css": "text/css",
+    "jszip-3.10.1.min.js": "application/javascript",
     "app.js": "application/javascript",
     "library.js": "application/javascript",
     "styles.css": "text/css",
@@ -2378,6 +2381,30 @@ def reader_logs(body: dict = Body(...)):
 def _owner_user(request: Request) -> str | None:
     user = user_of(request)
     return user if (user and auth.is_owner(user)) else None
+
+
+@app.get("/epub-translate", response_class=HTMLResponse)
+def epub_translate_page(request: Request):
+    from app import epub_translate
+    user = _owner_user(request)
+    if not user or not auth.enabled():
+        return gate(request) or HTMLResponse("소유자 계정이 필요합니다.", status_code=403)
+    content = (READER_DIR / "epub-ko.html").read_text(encoding="utf-8")
+    content = content.replace("__MODEL__", html.escape(epub_translate.model()))
+    content = content.replace("__READY__", "yes" if os.getenv("ANTHROPIC_API_KEY", "").strip() else "no")
+    return HTMLResponse(layout("EPUB 번역", "EPUB 번역", "/epub-translate",
+                              content, user=user, admin=auth.is_admin(user)),
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/epub-translate")
+def epub_translate_batch(request: Request, body: dict = Body(...)):
+    from app import epub_translate
+    if not auth.enabled() or not _owner_user(request):
+        return epub_translate.reply(403, error="소유자 계정으로 다시 로그인해 주세요.")
+    if request.headers.get("origin") != auth.base_url() or request.headers.get("x-epub") != "1":
+        return epub_translate.reply(403, error="사이트의 기본 주소에서 다시 열어 주세요.")
+    return epub_translate.translate(body)
 
 
 @app.get("/jarvis", response_class=HTMLResponse)
